@@ -15,6 +15,11 @@ reference.
   base of our submission.
 - Started P&R of the baseline on I2 (`work/base_h630`).
 
+- Reviewed an external strategy document. Most of its claims conflict with the rules or the data (summary in
+  `research/literature.md`). Adopted four cheap ideas into the model plan: output smoother, input skip path,
+  auxiliary kinematic losses, 6-bit weights.
+- Added M6 to the model plan: a time-boxed DWN feasibility test (the user has DWN experience).
+
 ## Problems → fixes
 | Problem | Cause | Fix |
 |---|---|---|
