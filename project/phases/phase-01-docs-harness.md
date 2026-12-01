@@ -19,6 +19,12 @@ reference.
   `research/literature.md`). Adopted four cheap ideas into the model plan: output smoother, input skip path,
   auxiliary kinematic losses, 6-bit weights.
 - Added M6 to the model plan: a time-boxed DWN feasibility test (the user has DWN experience).
+- `project/sub/pipeline/snn_train.py`: new option `--fit train|trainval` (default trainval = unchanged pipeline).
+- Tools in `project/tools/` (see its README): `farm.py` (parallel seed pairs), `raster.py` (hidden-spike cache),
+  `readout_lab.py` (read-out fit and validation score in seconds), `power_by_function.py` (power by hierarchy).
+- Checked `readout_lab.py` against `export.py`: identical W2, a, b on the shipped network.
+- Started: farm determinism check (seeds 29,30, train+val, sandbox data) and E-001 (baseline recipe, 5 pairs,
+  training block only).
 
 ## Problems → fixes
 | Problem | Cause | Fix |
@@ -26,7 +32,9 @@ reference.
 | | | |
 
 ## Results
-(pending: baseline P&R time and peak memory here; baseline I2 power; validation reference row)
+- Farm determinism: seeds 29,30, train+val, sandbox data → network **identical** to the shipped `model.pt`; fit R²
+  0.8125 / 0.7460 / 0.8260 as shipped. 6.8 min for one pair alongside P&R.
+- (pending: E-001 validation reference; baseline P&R time and peak memory; baseline I2 power)
 
 ## Decisions
 - Our work lives in `project/`; the challenge files stay untouched.
