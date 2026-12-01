@@ -24,6 +24,8 @@ Each item: hypothesis → change → expected effect → circuit impact. Status 
 | **Smoothed fit target** (low-passed velocity for the ridge only; score stays raw) | less label noise in the fit | ±, test |
 | **Null-weight / null-bins** tune | 10 was not searched; costs −0.002 | small |
 | **K2 / HP grid** (e.g. K2 = 3,5,7,9; HP = 10–12): constants change, so a small RTL change | time constants were chosen once | ±0.01 |
+| **2-pole output smoother** (two shift-add low-pass stages per axis, before or after the high-pass; shifts searched) | velocity is smooth; reported +5–8 % on unsmoothed SNNs. Ours already has slow integrators, so expect less | +0–0.01; 4 adders, small RTL change |
+| **Input skip path**: per-channel exponential traces (1–2 time constants) feeding the read-out through per-session ridge weights | gives the read-out direct access to recent input history (spikes lead movement by ~100 ms); fully event-driven | +0–0.015; ~96×2×K B config FFs + 6 adds per event |
 
 ## M2. Training fidelity (phase 4)
 | Idea | Why | Expected |
@@ -38,6 +40,7 @@ Each item: hypothesis → change → expected effect → circuit impact. Status 
 | Idea | Why | Expected |
 |---|---|---|
 | **Auxiliary rate-reconstruction head** (Poisson NLL of next-bin input from hidden state; training only) | +0.03 in AEGRU; free in hardware | +0.005–0.02 |
+| Auxiliary acceleration / position losses (training only) | extra kinematic structure for the hidden state | small, free |
 | Input channel dropout / spike jitter augmentation | firing drifts within and across sessions | +0.005 |
 | Distillation from a float GRU teacher trained by the pipeline (train only) | smoother, denoised targets | ±, test |
 
@@ -47,6 +50,7 @@ Each item: hypothesis → change → expected effect → circuit impact. Status 
 | **Spike-rate penalty** (target ~8–10 spikes/bin per network vs 10–14 now) | 0.73 nJ per spike + a cycle each | −0.2 to −0.6 µW, R² ±0 if tuned |
 | **Gradual magnitude pruning** of W1/Wr to 30–50 % zeros | zero weights delete ROM gates (137k cells), less switching and leakage; literature: ~free | −0.3 to −0.8 µW, frees cells |
 | Small-magnitude weight preference (L1) | fewer ones in each ROM column | small |
+| **6-bit weights** (QAT) instead of 8 | 25 % fewer ROM bit-trees; with pruning, a much smaller ROM | −0.2 to −0.5 µW; R² to check |
 | **Third ensemble member** funded by pruning | +0.022 vs +0.014 on validation (authors) | +0.008 R², costs power back |
 
 ## M5. Outside-the-box (explore only after M1–M4 are measured)
@@ -57,6 +61,24 @@ Each item: hypothesis → change → expected effect → circuit impact. Status 
 | **Learned K1 per neuron** (from {3..7}) | heterogeneous time constants help in the literature | constant per neuron: free |
 | **Output IIR smoother** before the high-pass | literature +5–8 % on unsmoothed SNNs; ours already has slow integrators, so maybe less | a 2-tap shift-add per axis |
 
+## M6. Side track: differentiable weightless network (DWN), time-boxed feasibility
+The user and their partner have built DWNs before. The fit with this task:
+- **For it:** the input is already binary; fixed LUTs become plain combinational logic, evaluated once per bin, so
+  dynamic energy could be tiny (our rough estimate: tens of nW for ~20k cells).
+- **Against it:**
+  - The task is smooth regression with ~1 s of memory. A DWN is feedforward, so it needs a temporal front end
+    (per-channel traces with thermometer encoding), and that front end updates every bin, not per event.
+  - Regression through a popcount/GroupSum is coarse.
+  - We know of no LUT-network results on neural decoding. Feedforward decoders on filtered spike history score
+    ~0.6–0.7 here.
+  - Per-session LUT contents would have to live in flip-flops (64 bits per 6-input LUT).
+- **Test (Python only, ~1–2 days):** traces (2–3 time constants) → thermometer bits → DWN (shared LUTs) →
+  per-session linear/affine read-out, plus the output high-pass. Score validation R² under the eval protocol, and
+  try a hybrid where the DWN reads the SNN's spikes or integrators.
+- **Go/no-go:** keep it only if validation R² ≥ the baseline recipe's (pure DWN, as an ultra-low-power entry), or
+  if the hybrid adds ≥ +0.01 to the SNN. Otherwise drop it.
+
 ## Decision order
 M0 → M1 (cheap, certain) → M2/M3 on validation → M4 (accuracy-neutral power) → M5 only if the target is not met.
+M6 runs in parallel only as a time-boxed test; it does not delay the main track.
 Every accepted change keeps `snn_m2.py` bit-exact with the RTL.
