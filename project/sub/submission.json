@@ -1,0 +1,55 @@
+{
+ "team": "baseline",
+ "design": "recurrent SNN 96-256-2, hardwired hidden layers, read-out in flip-flops",
+ "category": "one netlist: hardwired weights + flip-flops",
+ "rtl": [
+  "rtl/neat_decoder.v",
+  "rtl/neat_neuron.v",
+  "rtl/neat_clkgate.v"
+ ],
+ "clock_period_ns": 200,
+ "utilisation_pct": 20,
+ "sessions": {
+  "indy_20160622_01": {
+   "affine": {
+    "x": [
+     0.00040024105,
+     -0.000410993971
+    ],
+    "y": [
+     0.000180643964,
+     -0.00029508404
+    ]
+   }
+  },
+  "indy_20160630_01": {
+   "affine": {
+    "x": [
+     0.000972429524,
+     -0.000550514679
+    ],
+    "y": [
+     0.001872116837,
+     -0.003816180414
+    ]
+   }
+  },
+  "indy_20170131_02": {
+   "affine": {
+    "x": [
+     0.000224043083,
+     -0.000669928724
+    ],
+    "y": [
+     0.00015685175,
+     -0.000277040902
+    ]
+   }
+  }
+ },
+ "pipeline": {
+  "train": "pipeline/run_pipeline.sh train {data_dir}",
+  "generate": "pipeline/run_pipeline.sh generate {session}"
+ },
+ "notes": "Recurrent int8 SNN 96-256-2, two networks of 128 neurons, hidden layer shared by the sessions and hardwired (one ROM column per neuron), neuron datapaths and ROM columns of sky130 drive-1 cells, bias row and 3-integrator read-out per session in flip-flops, 14-bit state. The pipeline runs on one CPU thread, about nine minutes, without a GPU (pipeline/run_pipeline.sh). It trains on the training and validation blocks and fits the read-out to the exact integer model of the circuit (pipeline/export.py); gen_rtl.py --rom cells writes the ROM columns as sky130 drive-1 cells under NEAT_SYNTH. Under NEAT_SYNTH the neuron datapaths are netlists of drive-1 cells (rtl/neat_neuron.v, made and proved by pipeline/cells/), and each membrane bit reaches its neuron through one delay cell. The configuration port takes 448 addressed 32-bit words (cfg_addr 0 to 447), each with its own clock gate; the spike register has one clock gate per 16 neurons."
+}
