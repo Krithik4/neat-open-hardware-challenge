@@ -20,3 +20,6 @@ __pycache__/
 flow/tools/vcd_toggles
 flow/macros/*/*.gds
 flow/macros/*/*.gds.part
+
+CLAUDE.md
+project/CLAUDE.md
