@@ -63,6 +63,9 @@ def parse():
     ap.add_argument("--drop", type=float, default=0.1, help="dropout probability of the drive of a neuron in a bin")
     ap.add_argument("--w_init", type=float, default=40.0, help="standard deviation of the initial weights")
     ap.add_argument("--ema", type=float, default=0.99, help="decay of the moving average of the weights")
+    ap.add_argument("--fit", choices=("trainval", "train"), default="trainval",
+                    help="the blocks trained on: training and validation (the pipeline), or the training block only "
+                         "(development: the validation R² is then an honest estimate)")
     return ap.parse_args()
 
 
@@ -230,7 +233,7 @@ def main():
         d = np.load(a.data / f"{name}.npz")
         tr, va = contiguous(d["ind_train"]), contiguous(d["ind_val"])
         assert tr[1] == va[0], "the validation block must follow the training block"
-        fit = (tr[0], va[1])                                                   # the training data
+        fit = (tr[0], va[1]) if a.fit == "trainval" else tr                   # the training data
         X = d["spikes"][:va[1]].astype(np.float32)                             # the test block is not used
         V = d["vel"][:va[1]].astype(np.float32)
         mu = np.round(V[fit[0]:fit[1]].astype(np.float64).mean(0), 8).astype(np.float32)
