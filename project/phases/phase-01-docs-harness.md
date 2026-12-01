@@ -34,7 +34,10 @@ reference.
 ## Results
 - Farm determinism: seeds 29,30, train+val, sandbox data → network **identical** to the shipped `model.pt`; fit R²
   0.8125 / 0.7460 / 0.8260 as shipped. 6.8 min for one pair alongside P&R.
-- (pending: E-001 validation reference; baseline P&R time and peak memory; baseline I2 power)
+- **E-001 reference** (baseline recipe, 5 pairs, validation): I1 0.7582±0.0169, I2 0.6856±0.0068, I3 0.7366±0.0058,
+  **mean 0.7268±0.0065** (standard error 0.0029). Per pair: 0.7181, 0.7291, 0.7246, 0.7361, 0.7260. Training 6–7 min
+  per pair, 3 in parallel; 13 min for training all 5, plus ~1.5 min of scoring per pair.
+- (pending: baseline P&R time and peak memory; baseline I2 power)
 
 ## Decisions
 - Our work lives in `project/`; the challenge files stay untouched.
