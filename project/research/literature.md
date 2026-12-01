@@ -45,6 +45,25 @@ I1 = indy_20160622_01, I2 = indy_20160630_01, I3 = indy_20170131_02.
 | Lower-rate recurrent core | helped R² in one GC entry | fewer cycles | low (protocol is per bin) |
 | Event pre-filtering of the input (EvFilter-SPD) | +0.01–0.03 on all decoders | a filter per channel: area | low–medium |
 
+## Review of an external strategy document (2026-12-01)
+An external "winning strategy" write-up proposed an sGRU with input traces, CSD weights, an S4D model and a
+logic-gate network. We checked its claims against the rules and the data:
+- **Rejected:**
+  - *Per-session pruned weights in logic:* the rules forbid it. One layout serves all sessions; `rtl/gen/*.vh` must
+    be identical across sessions.
+  - *3-bit spike-count compression:* the input is 1 bit per channel per bin.
+  - *CSD / power-of-two weights to remove multipliers:* spikes are binary, so weights are only added; there are
+    no multipliers.
+  - *Projected R² of 0.745–0.78:* no evidence; published decoders reach ~0.72–0.73 on these sessions.
+  - *Leakage of 0.05–0.15 µW per 1 000 cells:* the baseline measures ~0.003.
+  - *~15 % active channels:* the measured figure is 4–9 %.
+  - *sGRU / S4D cores:* dense per-bin work of ~20k operations against ~4k event-driven adds, and a full rewrite.
+- **Adopted** (all cheap to test):
+  - a 2-pole shift-add output smoother;
+  - per-channel exponential input traces as a linear skip path into the read-out;
+  - auxiliary acceleration/position losses next to rate reconstruction (training only);
+  - fewer weight bits (6-bit) together with pruning, to shrink the ROM.
+
 ## Low-power silicon lessons
 - **sky130-snn-bmi** (the challenge's own source): hardwired weights + clock gating + stopping the clock between
   bins are decisive. SRAM core 40 nJ/bin, hardwired 9.8 → 5.4 nJ/bin gated. Leakage ≈ 1.5 µW/mm² of cells at TT.
