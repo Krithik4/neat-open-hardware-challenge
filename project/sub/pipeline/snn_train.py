@@ -61,6 +61,12 @@ def parse():
     ap.add_argument("--lr", type=float, default=2.0, help="learning rate of the weights")
     ap.add_argument("--lr_end", type=float, default=0.05, help="final learning rate, as a fraction of --lr")
     ap.add_argument("--drop", type=float, default=0.1, help="dropout probability of the drive of a neuron in a bin")
+    ap.add_argument("--in_drop", type=float, default=0.0,
+                    help="training only: probability that an input channel is silenced for a whole chunk")
+    ap.add_argument("--sg", type=float, default=5.0, help="slope of the surrogate derivative of the spike")
+    ap.add_argument("--spk_pen", type=float, default=0.0,
+                    help="training only: weight of the penalty on hidden spikes per bin above --spk_target")
+    ap.add_argument("--spk_target", type=float, default=0.0, help="hidden spikes per bin (per member) not penalised")
     ap.add_argument("--w_init", type=float, default=40.0, help="standard deviation of the initial weights")
     ap.add_argument("--ema", type=float, default=0.99, help="decay of the moving average of the weights")
     ap.add_argument("--fit", choices=("trainval", "train"), default="trainval",
@@ -170,6 +176,9 @@ class Trainer:
         K, B, T, _ = x.shape
         H, nS = self.H, self.nS
         keep = None
+        if a.in_drop > 0:                                                      # silence whole input channels
+            m = (torch.rand(K, B, 1, x.shape[3], generator=self.gen) >= a.in_drop).to(x.dtype)
+            x = x * m / (1 - a.in_drop)
         if a.drop > 0:
             keep = (torch.rand(K, B, T, H, generator=self.gen) >= self.drop).to(x.dtype) / (1 - self.drop)
         pred, S, VL, Y, (W1, Wr, W2s) = self.forward(P, x, sess, True, keep)
@@ -186,8 +195,12 @@ class Trainer:
         GD = self.filt(self.spread(GY), adjoint=True)
         g_w2 = torch.einsum("kbth,kbtc,bs->kshc", S, GD, onehot)
         GS = torch.einsum("kbtc,kbhc->kbth", GD, W2s)
+        if a.spk_pen > 0:                                                      # pen * relu(rate - target)^2 per member
+            ex = (rate - a.spk_target).clamp(min=0)
+            loss = loss + a.spk_pen * ex ** 2
+            GS = GS + (2.0 * a.spk_pen * ex / (B * T))[:, None, None, None]
         X = (VL - THETA) / THETA
-        SG = 1.0 / ((5.0 * X.abs() + 1.0) ** 2 * THETA)                        # surrogate derivative of the spike
+        SG = 1.0 / ((a.sg * X.abs() + 1.0) ** 2 * THETA)                        # surrogate derivative of the spike
         ck = self.ck[:, None, :]
         gv = torch.zeros(K, B, H, device=x.device)
         gdr = torch.zeros(K, B, H, device=x.device)
