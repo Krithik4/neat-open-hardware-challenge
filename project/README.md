@@ -9,8 +9,8 @@ Record lines: R² ≥ 0.736 (accuracy), or ≥ 0.7259 at ≤ 5.38 µW (power). W
 | [00](phases/phase-00-setup.md) | Toolchain installed; organisers' numbers reproduced exactly | done |
 | [01](phases/phase-01-docs-harness.md) | Docs, experiment harness, baseline power reference here | in progress |
 | [02](phases/phase-02-readout.md) | Read-out: 4 fraction bits + GPTQ rounding (+0.013 val R²), in `sub/`, RTL bit-exact; test 0.7276 | done (power pending) |
-| 03 | Track A: circuit power on the fixed network (A0.2 proxy, A1–A3) | next |
-| 04 | Track B: hidden-layer training (B0–B6); Track C time-boxed (C2, C4, C1) | next, in parallel |
+| [03](phases/phase-03-circuit-power.md) | Track A: circuit power on the fixed network (A0.2 proxy, A1–A3) | in progress |
+| [04](phases/phase-04-training.md) | Track B: hidden-layer training (B0–B6); Track C time-boxed (C2, C4, C1) | in progress |
 | 05 | Integrate, full evaluation, submission repo | planned |
 
 ## Documents

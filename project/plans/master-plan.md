@@ -17,7 +17,7 @@ Validation reference (E-001, 5 pairs, train-only fit): 0.7268 ± 0.0065; with th
 ## Limits that shape the schedule
 | Job | Time | RAM | Parallel |
 |---|---|---|---|
-| Train one seed pair (1 thread) | 7–10 min | ~1 GB (to measure) | 8–10 at once |
+| Train one seed pair (1 thread) | 7–10 min | 0.6–0.8 GB | ≤ 5 while a measurement runs, ~12 otherwise |
 | Export + raster of one network | ~5 min | ~2 GB | with the farm |
 | Read-out experiment on cached rasters | seconds–minutes | small | yes |
 | RTL sim, full test block | 35 min–2 h | small | 3 at once |
@@ -96,4 +96,5 @@ over; Track B reruns B4 on the one-member net.
 | Then | A1 routed (night); A2; A3 (nights) | B4 sparsity | C4 time-box |
 | Last | integration G2–G4 | B5 confirm, B6 final pick | — |
 
-CPU sharing rule: while a P&R or measurement runs, at most 8 training jobs.
+Memory rule (measured): while a P&R or measurement runs, at most 5 training jobs (10 jobs + the gate-level
+simulation filled 12 GB and swapped).
