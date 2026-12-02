@@ -17,11 +17,13 @@ from pathlib import Path
 import numpy as np
 
 from common import SESSIONS, SHORT, WORK
-from readout2 import Network
+from readout3 import ExtNetwork, load_inputs
 from readout_lab import load_cache, load_labels
 
-BASE = {"k2": (4, 6, 8), "hp_feat": 0, "lam": 1.0, "null_weight": 10.0, "hp": 11}
+BASE = {"k2": (4, 6, 8), "hp_feat": 0, "lam": 1.0, "null_weight": 10.0, "hp": 11, "smooth": None,
+        "inputs": False, "rounding": "rint", "leak": "floor", "frac": 0}
 LAMS = [0.03, 0.1, 0.3, 1.0, 3.0]
+BEST = {"frac": 4, "rounding": "gptq"}
 
 EXPERIMENTS = {
     # E-002: ridge penalty, the baseline's features
@@ -29,7 +31,26 @@ EXPERIMENTS = {
     # E-003: features high-passed like the circuit's output, with penalties
     "hpfeat": [{"hp_feat": 11, "lam": x} for x in LAMS],
     # E-004: weight of the silent-input rows
-    "null": [{"hp_feat": 11, "null_weight": w} for w in (0.0, 1.0, 3.0, 30.0)],
+    "null": [{"null_weight": w} for w in (0.0, 1.0, 3.0, 30.0)],
+    # E-005: error-compensating rounding, and larger penalties
+    "round": [{"rounding": "gptq"}, {"rounding": "gptq", "lam": 3.0}, {"lam": 10.0}, {"rounding": "gptq", "lam": 10.0}],
+    # E-006: two-stage output smoother after the high-pass (shifts of the two stages)
+    "smooth": [{"smooth": sm} for sm in ((1, 1), (2, 2), (3, 3), (2, 4), (4, 4))],
+    # E-007: input skip path into the read-out integrators
+    "inputs": [{"inputs": True}, {"inputs": True, "rounding": "gptq"}, {"inputs": True, "lam": 3.0}],
+    # E-009: extra fraction bits in the read-out integrators (precision of the leak)
+    "frac": [{"frac": f} for f in (2, 3, 4, 6, 8)] + [{"frac": 4, "leak": "round"}, {"frac": 4, "hp": 0},
+                                                      {"frac": 4, "rounding": "gptq"}],
+    # E-010..E-014: on top of the best read-out so far (BEST: 4 fraction bits, GPTQ rounding)
+    "b_ref": [BEST],
+    "b_smooth": [{**BEST, "smooth": sm} for sm in ((1, 1), (2, 2), (3, 3), (2, 4))],
+    "b_inputs": [{**BEST, "inputs": True}, {**BEST, "inputs": True, "lam": 3.0}],
+    "b_null": [{**BEST, "null_weight": w} for w in (0.0, 3.0, 30.0)],
+    "b_lam": [{**BEST, "lam": x} for x in (0.5, 2.0, 3.0)],
+    "b_k2hp": [{**BEST, "k2": (3, 5, 7)}, {**BEST, "k2": (4, 6, 8, 10)}, {**BEST, "k2": (3, 5, 7, 9)},
+               {**BEST, "hp": 10}, {**BEST, "hp": 12}],
+    # E-008: integrator time constants and high-pass
+    "k2hp": [{"k2": (3, 5, 7)}, {"k2": (4, 6, 8, 10)}, {"k2": (3, 5, 7, 9)}, {"hp": 10}, {"hp": 12}, {"hp": 0}],
 }
 
 
@@ -39,15 +60,14 @@ def label(v):
 
 def run_one(args):
     cache_path, variants = args
-    net = Network(load_cache(cache_path), load_labels())
+    net = ExtNetwork(load_cache(cache_path), load_labels(), load_inputs())
     out = []
     for v in [{}] + variants:
         cfg = {**BASE, **v}
-        ws = net.fit(cfg["k2"], cfg["hp_feat"], cfg["lam"], cfg["null_weight"])
-        res = net.score(ws, cfg["k2"], cfg["hp"], cfg.get("s2"))
+        res = net.run(**cfg)
         out.append({"variant": label(v), "r2": {s: res[s]["r2"] for s in SESSIONS},
                     "r2_empty": {s: res[s]["r2_empty"] for s in SESSIONS},
-                    "s2": [int(x) for x in res[SESSIONS[0]]["s2"]]})
+                    "s2": res[SESSIONS[0]]["s2"]})
         print(f"  {Path(cache_path).parent.name} {label(v)}: "
               + " ".join(f"{res[s]['r2']:.4f}" for s in SESSIONS), flush=True)
     return Path(cache_path).parent.name, out
