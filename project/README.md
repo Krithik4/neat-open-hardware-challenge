@@ -1,23 +1,23 @@
 # Our entry to the NEAT Open Hardware Challenge
 
 **Goal:** one design with higher R² *and* lower power than the record (R² 0.7259 at 5.99 µW).
-Record lines: R² ≥ 0.736 (accuracy), or ≥ 0.7259 at ≤ 5.38 µW (power). Working target: **R² ≥ 0.74 at ≤ 5.0 µW**.
+Record lines: R² ≥ 0.736 (accuracy), or ≥ 0.7259 at ≤ 5.38 µW (power). Working target: **R² ≥ 0.745 at ≤ 5.0 µW** (`plans/master-plan.md`).
 
 ## Status
 | Phase | What | Status |
 |---|---|---|
 | [00](phases/phase-00-setup.md) | Toolchain installed; organisers' numbers reproduced exactly | done |
 | [01](phases/phase-01-docs-harness.md) | Docs, experiment harness, baseline power reference here | in progress |
-| 02 | Read-out-only accuracy gains (model plan M1) | planned |
-| 03 | Circuit power on the fixed network (arch plan A1–A3) | planned |
-| 04 | Hidden-layer training: fidelity, generalisation, power-aware (M2–M4) | planned |
+| [02](phases/phase-02-readout.md) | Read-out: 4 fraction bits + GPTQ rounding (+0.013 val R²), in `sub/`, RTL bit-exact; test 0.7276 | done (power pending) |
+| 03 | Track A: circuit power on the fixed network (A0.2 proxy, A1–A3) | next |
+| 04 | Track B: hidden-layer training (B0–B6); Track C time-boxed (C2, C4, C1) | next, in parallel |
 | 05 | Integrate, full evaluation, submission repo | planned |
 
 ## Documents
 - [CLAUDE.md](CLAUDE.md): rules and commands for any agent working here (read first).
 - Research: [literature](research/literature.md), [baseline model](research/baseline-model.md),
-  [baseline circuit and power](research/baseline-circuit.md).
-- Plans: [model](plans/model-plan.md), [architecture](plans/arch-plan.md),
+  [baseline circuit and power](research/baseline-circuit.md), [external review assessed](research/strategy-review.md).
+- Plans: **[master plan: three tracks](plans/master-plan.md)**, [model](plans/model-plan.md), [architecture](plans/arch-plan.md),
   [evaluation protocol](plans/eval-protocol.md).
 - [Experiment log](experiments/log.md), [phase template](phases/TEMPLATE.md).
 - `sub/`: our submission, started from the baseline. `tools/`: our scripts.
