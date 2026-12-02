@@ -67,6 +67,11 @@ def parse():
     ap.add_argument("--spk_pen", type=float, default=0.0,
                     help="training only: weight of the penalty on hidden spikes per bin above --spk_target")
     ap.add_argument("--spk_target", type=float, default=0.0, help="hidden spikes per bin (per member) not penalised")
+    ap.add_argument("--aux", type=float, default=0.0,
+                    help="training only: weight of an auxiliary loss, a linear head that predicts the smoothed input "
+                         "of a later bin from the hidden spikes (not in the circuit)")
+    ap.add_argument("--aux_k", type=int, default=3, help="smoothing of the auxiliary target: EMA with 1 - 2^-k")
+    ap.add_argument("--aux_shift", type=int, default=1, help="the auxiliary head predicts bin t + shift from bin t")
     ap.add_argument("--w_init", type=float, default=40.0, help="standard deviation of the initial weights")
     ap.add_argument("--ema", type=float, default=0.99, help="decay of the moving average of the weights")
     ap.add_argument("--fit", choices=("trainval", "train"), default="trainval",
@@ -103,6 +108,9 @@ class Trainer:
         w1, wr, w2 = zip(*[init(s) for s in seeds])
         self.P = {"w1": torch.stack(w1), "wr": torch.stack(wr), "w2": torch.stack(w2),
                   "bias": torch.zeros(K, nS, H), "g": torch.ones(K, nS, 2), "b": torch.zeros(K, nS, 2)}
+        if a.aux > 0:                                                         # auxiliary head, training only
+            self.P["aux_A"] = torch.zeros(K, H, N_IN)
+            self.P["aux_c"] = torch.zeros(K, N_IN)
         self.gen = torch.Generator().manual_seed(1000 + seeds[0])            # chunk positions and dropout masks
         # Adam state (two learning rates: the weights, and the read-out gain and offset)
         self.m = {n: torch.zeros_like(p) for n, p in self.P.items()}
@@ -176,6 +184,7 @@ class Trainer:
         K, B, T, _ = x.shape
         H, nS = self.H, self.nS
         keep = None
+        x_in = x
         if a.in_drop > 0:                                                      # silence whole input channels
             m = (torch.rand(K, B, 1, x.shape[3], generator=self.gen) >= a.in_drop).to(x.dtype)
             x = x * m / (1 - a.in_drop)
@@ -195,6 +204,10 @@ class Trainer:
         GD = self.filt(self.spread(GY), adjoint=True)
         g_w2 = torch.einsum("kbth,kbtc,bs->kshc", S, GD, onehot)
         GS = torch.einsum("kbtc,kbhc->kbth", GD, W2s)
+        if a.aux > 0:
+            l_aux, g_aA, g_ac, g_aS = self.aux_grads(P, S, x_in)
+            loss = loss + l_aux
+            GS = GS + g_aS
         if a.spk_pen > 0:                                                      # pen * relu(rate - target)^2 per member
             ex = (rate - a.spk_target).clamp(min=0)
             loss = loss + a.spk_pen * ex ** 2
@@ -221,7 +234,41 @@ class Trainer:
         inr = lambda w: (w.abs() <= WMAX).to(w.dtype)
         G = {"w1": g_w1 * inr(P["w1"]), "wr": g_wr * inr(P["wr"]), "w2": g_w2 * inr(P["w2"]),
              "bias": g_bias * inr(P["bias"]), "g": g_g, "b": g_b}
+        if a.aux > 0:
+            G["aux_A"], G["aux_c"] = g_aA, g_ac
         return loss, rate, G
+
+    def aux_target(self, x):
+        """The auxiliary target: the input smoothed by an EMA (factor 1 - 2^-aux_k), normalised per member and channel
+        over the batch."""
+        al = 1.0 - 2.0 ** (-self.a.aux_k)
+        z = torch.zeros_like(x[:, :, 0])
+        zs = []
+        for t in range(x.shape[2]):
+            z = al * z + (1 - al) * x[:, :, t]
+            zs.append(z)
+        z = torch.stack(zs, 2)
+        mu = z.mean(dim=(1, 2), keepdim=True)
+        sd = z.std(dim=(1, 2), keepdim=True)
+        return (z - mu) / (sd + 1e-3)
+
+    def aux_grads(self, P, S, x):
+        """Auxiliary loss aux * mean((S_t A + c - z_{t+shift})^2) over the bins after the warm-up, and its gradients
+        with respect to A, c and the spikes S."""
+        a = self.a
+        sh, w = a.aux_shift, a.warm
+        z = self.aux_target(x)[:, :, sh:]
+        Sa = S[:, :, :S.shape[2] - sh]
+        E = torch.einsum("kbth,khc->kbtc", Sa, P["aux_A"]) + P["aux_c"][:, None, None, :] - z
+        E[:, :, :w] = 0                                                        # bins of the warm-up
+        n = E.shape[1] * (E.shape[2] - w) * E.shape[3]
+        loss = a.aux * (E ** 2).sum(dim=(1, 2, 3)) / n
+        GE = 2.0 * a.aux * E / n
+        gA = torch.einsum("kbth,kbtc->khc", Sa, GE)
+        gc = GE.sum(dim=(1, 2))
+        gS = torch.zeros_like(S)
+        gS[:, :, :S.shape[2] - sh] = torch.einsum("kbtc,khc->kbth", GE, P["aux_A"])
+        return loss, gA, gc, gS
 
     def adam(self, G, lr_w, lr_gb=1e-2, b1=0.9, b2=0.999, eps=1e-8):
         self.step_no += 1
@@ -230,7 +277,7 @@ class Trainer:
             g = G[n]
             self.m[n].mul_(b1).add_(g, alpha=1 - b1)
             self.v[n].mul_(b2).addcmul_(g, g, value=1 - b2)
-            lr = lr_gb if n in ("g", "b") else lr_w
+            lr = lr_gb if n in ("g", "b") or n.startswith("aux") else lr_w
             p.addcdiv_(self.m[n] / c1, (self.v[n] / c2).sqrt_().add_(eps), value=-lr)
         d = min(self.a.ema, self.step_no / (9 + self.step_no))
         for n, p in self.P.items():
@@ -309,7 +356,7 @@ def main():
             hist.append(rec)
             print(f"step {step + 1:5d} loss " + " ".join(f"{v:.3f}" for v in rec["loss"])
                   + f" ({time.time() - t0:.0f}s)", flush=True)
-    P = T_.ema
+    P = {n: p for n, p in T_.ema.items() if not n.startswith("aux")}       # the auxiliary head is not exported
     args = {k: v for k, v in vars(a).items() if k != "out"}
     args["data"] = a.data.name
     res = {"args": args, "K": K, "hist": hist, "final": {}, "train_seconds": time.time() - t0}
