@@ -1,5 +1,8 @@
 # Architecture plan: the same network for less energy
 
+> **Status 2026-12-01.** A0: baseline P&R reproduced (PASS, 248 min, 8.8 GB); power measurement running. Order,
+> gates and compute now live in `master-plan.md` (Track A). This file keeps the idea details.
+
 Starting point: the baseline circuit (`research/baseline-circuit.md`), 5.985 µW mean (7.15 / 5.35 / 5.47),
 260 250 cells. Target: **≤ 5.0 µW mean with the baseline network bit-exact**, then carry every change over to the
 new network from the model plan. A power record alone needs ≤ 5.38 µW.

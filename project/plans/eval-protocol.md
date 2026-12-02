@@ -15,13 +15,18 @@ protocol we would chase noise. These rules apply to every experiment.
    use all seeds.
 5. The **reference row** in `experiments/log.md` is the baseline recipe under this same protocol, measured on this
    machine. Our numbers are compared to it, never to the 0.726 test number.
-6. **Final pick:** train the accepted recipe with many seeds on train+val (as the real pipeline does), score on
-   test, ship the best (allowed by RULES.md §5). Write the seed into `run_pipeline.sh`.
+6. **Confirmation set:** screening uses seed pairs (1,2)…(9,10); a recipe that passes is confirmed once on 15 new
+   pairs (seeds 101–130) that no sweep has seen.
+7. **Final pick:** train the confirmed recipe on train+val with the baseline's 50 pairs (1,2)…(99,100), score on
+   test, ship the best (allowed by RULES.md §5). Same count as the baseline, so the comparison is like for like;
+   a better seed alone sets no record (RULES §3). Write the seed into `run_pipeline.sh`.
+8. Log the hidden spikes per bin per session for every network (≈ 0.18 µW per spike per bin).
 
 ## Power (circuit ideas)
 1. The network stays **bit-exact**: `check_bitexact.py` on the full test block of all 3 sessions, and the
    synthesis view (`tb/run_rtl.sh --synth-view`) gives the same `out.txt`. Hand netlists pass their SAT proof.
-2. **Quick A/B:** `SYNTH_ONLY=1 flow/harden.sh` for cell counts (minutes), then harden + `flow/measure.sh … 1000`
+2. **Quick A/B:** `SYNTH_ONLY=1 flow/harden.sh` for cell counts (minutes), the synthesis-level power proxy
+   (master plan A0.2) once it is validated, then harden + `flow/measure.sh … 1000`
    (1 000-bin window) on session I2, against the reference circuit measured the same way.
 3. **Confirm:** full 5 000-bin `flow/measure.sh` on I2, then on all three sessions before submitting. Run one
    session at a time (12 GB RAM).

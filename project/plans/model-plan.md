@@ -1,5 +1,9 @@
 # Model plan: higher R², and a network that is cheaper to run
 
+> **Status 2026-12-01.** M0 and M1 are done (phase 2: only 4 fraction bits + GPTQ rounding helped, +0.013 val;
+> E-002 to E-015). Order, gates and compute now live in `master-plan.md` (Track B, and C for M6). This file keeps
+> the idea details.
+
 Starting point: the baseline network (`research/baseline-model.md`): recurrent integer SNN, 2 × 128 LIF neurons,
 3 read-out integrators per axis, output high-pass, test R² 0.7259 (seed-pair mean 0.705 ± 0.011).
 Target: a **recipe** whose seed mean beats the baseline recipe's by ≥ 0.02 on validation, so that the best seed
