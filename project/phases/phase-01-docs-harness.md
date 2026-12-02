@@ -37,7 +37,8 @@ reference.
 - **E-001 reference** (baseline recipe, 5 pairs, validation): I1 0.7582±0.0169, I2 0.6856±0.0068, I3 0.7366±0.0058,
   **mean 0.7268±0.0065** (standard error 0.0029). Per pair: 0.7181, 0.7291, 0.7246, 0.7361, 0.7260. Training 6–7 min
   per pair, 3 in parallel; 13 min for training all 5, plus ~1.5 min of scoring per pair.
-- (pending: baseline P&R time and peak memory; baseline I2 power)
+- Baseline P&R on I2 here: **PASS in 248 min** (accepted at 20 % utilisation), 260 250 cells as reported,
+  setup slack 117.9 ns, hold 0.40 ns, 0 DRC; peaked at ~8.8 GB during routing. (pending: baseline I2 power)
 
 ## Decisions
 - Our work lives in `project/`; the challenge files stay untouched.
