@@ -27,7 +27,14 @@ TOP="${TOP:-neat_decoder}"
 # a run directory of the shape flow/gls.sh and flow/power.sh expect
 RUN="$OUT/run"
 mkdir -p "$RUN/final/nl" "$RUN/final/sdf/nom_tt_025C_1v80" "$RUN/final/spef/nom"
-cp "$NL" "$RUN/final/nl/$TOP.nl.v"
+# flatten: the synthesis netlist keeps one module per ROM column; the routed netlist (and the checks of
+# flow/power.sh) are flat
+if [[ ! -s "$RUN/final/nl/$TOP.nl.v" ]]; then
+  LIB_V="$PDK_ROOT/$PDK/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
+  yosys -q -p "read_liberty -lib $LIB_V; read_verilog $NL; hierarchy -top $TOP; flatten; opt_clean -purge;
+               write_verilog -noattr -noexpr $RUN/final/nl/$TOP.nl.v" > "$OUT/flatten.log" 2>&1 ||
+    { tail -n 20 "$OUT/flatten.log"; exit 1; }
+fi
 cat > "$RUN/final/spef/nom/$TOP.nom.spef" <<SPEF
 *SPEF "ieee 1481-1999"
 *DESIGN "$TOP"
@@ -43,6 +50,11 @@ cat > "$RUN/final/spef/nom/$TOP.nom.spef" <<SPEF
 *C_UNIT 1 PF
 *R_UNIT 1 OHM
 *L_UNIT 1 HENRY
+
+*D_NET clk 0
+*CONN
+*P clk I
+*END
 SPEF
 LIB_SC="$PDK_ROOT/$PDK/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
 cat > "$OUT/write_sdf.tcl" <<TCL
@@ -62,6 +74,7 @@ STREAM="$R/data/streams/$SESSION/test_w$NB.hex"
 [[ -f "$STREAM" ]] || "$NEAT_PYTHON" "$R/data/make_stream.py" "$R/data/prepared/$SESSION.npz" -o "$STREAM" \
   --start 0 --n_bins "$NB"
 T0=$(date +%s)
+grep -q D_NET "$OUT/gls/design.spef" 2> /dev/null || { [[ -f "$OUT/gls/design.spef" ]] && cp "$RUN/final/spef/nom/$TOP.nom.spef" "$OUT/gls/design.spef"; }
 if [[ ! -s "$OUT/gls/rt.json" ]]; then
   "$F/gls.sh" "$RUN" "$SUB" "$SESSION" "$STREAM" "$OUT/gls" "$NB" || true
   grep -q '"clk_cycles_in_window": [0-9]' "$OUT/gls/rt.json" 2> /dev/null ||
