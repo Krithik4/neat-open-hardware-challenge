@@ -35,6 +35,9 @@ no more spikes per bin; and the time-boxed Track C checks. Plan: `plans/master-p
 | E-017 | C2: one member, best read-out / + skip path | 0.7250 / 0.7263 (two members: 0.7402) | no-go for main line; power-record option |
 | E-019 | B1: chunks L 1 024, warm 256 | old read-out 0.7313 (vs 0.7268); best read-out 0.7803 / 0.7010 / 0.7418 → 0.7410 (vs 0.7402) | no-go: +0.0008 |
 
+| E-022 | B2–B4 sweep, best read-out | steps 3000 **0.7505** (+0.0103); penalty 0.7402 (±0, −14 % spikes); drop 0.2 0.7367; sg 3 0.7241; in_drop 0.1/0.2 0.7317/0.7189 | steps 3000 go; penalty go (power); rest no-go |
+| E-023 | aux input-prediction loss 0.1 / 0.3 | 0.7385 / 0.7329 | no-go |
+
 ## Decisions
 - B0: no hidden-layer precision fix needed; go straight to training fidelity (B1).
 - C2: the second member is worth +0.014; the skip path recovers only +0.001 of it. But one member with the new
@@ -43,6 +46,15 @@ no more spikes per bin; and the time-boxed Track C checks. Plan: `plans/master-p
 
 - B1: longer chunks fix what the new read-out already fixed (+0.0045 with the old read-out, +0.0008 with the new);
   not worth 2× training time. B2/B3 run on the default chunks.
+
+- **The recipe was under-trained**: 3 000 steps instead of 1 500 gives +0.010 on validation with the best read-out,
+  every session up (I1 +0.016, I2 +0.010, I3 +0.008), and 6 % fewer spikes. First real accuracy gain of the project.
+- The spike penalty keeps R² and cuts spikes 14 %: it goes into the recipe for power.
+- Regularisers (more dropout, input-channel dropout, aux loss) all hurt: the network is not overfitting, it is
+  under-trained. Next: longer training, penalty on top (running: `B2_s4500`, `B2_s3000_pen`).
+- Problem → fix: the four synthesis proxies crawled (~165 of 1 000 bins in 2.3 h) with 12–16 training jobs next to
+  them (load 41 on 20 threads). Fix: a1b and the baseline proxy stopped; CPU budget rule: simulations + P&R +
+  training ≤ ~20 threads.
 
 ## Next
 Score the B2/B3/B4 sweep (paired against E-009, best read-out); stack the winners; aux rate loss if none moves.

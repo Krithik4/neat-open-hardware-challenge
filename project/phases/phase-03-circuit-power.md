@@ -48,9 +48,25 @@ the official `flow/measure.sh`. Plan: `plans/master-plan.md`, Track A.
   identical across sessions. Expected: most of the 0.64 µW code-line buffers + ~0.24 µW of column-local code
   buffers + leakage of 55k cells. The synthesis proxy has no wires or flow buffers, so it shows only part of this;
   the verdict needs P&R.
-(pending: proxy validation on the baseline; A1 proxy A/B; A3s RTL check, SAT equivalence of the two ROMs, proxy)
+- A3s ROM check: both ROM netlists (cells, `NEAT_SYNTH`) simulated on every code they can get (each group: no row
+  or one of the 224 rows, both groups at once too): **1 020 vectors, 0 mismatches, no X**. The full SAT miter
+  (5.5 M variables) used 7.6 GB and was stopped after 68 min to make room for P&R.
+- Combined run `work/a13` (a1a + A3s): P&R started 02:03. It was killed in global routing when WSL restarted at
+  10:09, then abandoned because a1a turned out to be a loss (next item).
+- **A1a proxy, I2, 1 000 bins: 3.855 µW vs `sub` 3.557 µW (+0.298, +8 %)**. Combinational logic went up by 0.287 µW,
+  leakage by 0.013 µW. Likely cause: before, `wr` changed once per add (old row → new row); with isolation it goes
+  0 → row → 0, so every adder evaluates twice per add. **A1 is a no-go.** a1b (delayed enable) has the same 0 → row → 0
+  pattern and was not finished.
+- A3s RTL, I2 w5000: identical to `sub` on the first 3 368 bins. The sim hit its 13 600 s limit (machine
+  overloaded) and was not rerun; together with the exhaustive ROM check this is enough.
+- Proxy speed: four proxies + 12–16 training jobs → ~165 bins in 2.3 h (load 41 on 20 threads). Keep it to ≤ 2
+  proxies with a light farm.
+- **A3s alone, routed**: P&R started 10:12, then `measure.sh` I2 5 000 bins (≈ 20:00); A3s synth proxy running in
+  parallel.
 
 ## Decisions
+- 2026-12-02: A1 (operand isolation at the adder input) dropped: +8 % on the proxy. The adder switching has to be
+  cut by changing fewer inputs, not by zeroing them between adds.
 
 ## Next
 Validate the proxy on the baseline, then A1a/A1b vs `sub/` on the proxy.
