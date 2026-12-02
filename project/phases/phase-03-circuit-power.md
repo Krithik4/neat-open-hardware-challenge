@@ -35,7 +35,20 @@ the official `flow/measure.sh`. Plan: `plans/master-plan.md`, Track A.
   7.4 GB. By class: logic 2.532, buffers 1.049, gated clock trees 0.750, flip-flops 0.726, hold 0.256 µW. By function:
   the three neuron-adder groups (`g_n_*`) 1.757 µW, ROM column logic 0.722, top-level FFs 0.807, flow buffers 0.757.
 - Proxy timing: the gate-level simulation of 1 000 bins on the synthesised netlist takes ~105 min.
-(pending: proxy validation on the baseline; A1 proxy A/B)
+- **Where the flow buffers go** (routed baseline, each buffer chain traced back to the signal at its root, measured
+  power per instance): 1.022 µW in flow buffers, of which **0.447 µW on the 16 `rb` code lines and 0.195 µW on
+  the 14 `ra` lines** (both groups): the row codes reach a NOR2 in every column (56 872 NOR2s, ~2 000 loads per
+  line). Everything else is < 0.05 µW each.
+- **A2 dropped as planned**: all top-level logic (grant chain, W2 select, y-sum, high-pass) is 0.078 µW, so a better
+  grant or isolated sums can save at most ~1.5 %.
+- **A3s, shared row decoders** (`gen_rtl.py --rom shared --cluster 32`, variant `work/a3s`): the row lines are
+  decoded once per cluster of 32 columns (8 clusters) instead of in every column, so the code lines drive ~16 loads
+  per cluster instead of ~2 000, and the row lines stay inside a cluster. **1 792 decode NOR2s instead of 56 872**
+  (−55k cells, ~21 % of the chip). Same ROM function; config, image and affine byte-identical; `neat_weights.vh`
+  identical across sessions. Expected: most of the 0.64 µW code-line buffers + ~0.24 µW of column-local code
+  buffers + leakage of 55k cells. The synthesis proxy has no wires or flow buffers, so it shows only part of this;
+  the verdict needs P&R.
+(pending: proxy validation on the baseline; A1 proxy A/B; A3s RTL check, SAT equivalence of the two ROMs, proxy)
 
 ## Decisions
 
