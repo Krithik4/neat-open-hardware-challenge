@@ -6,12 +6,13 @@ Per 4 ms bin with the active channels c (ascending), all adds saturating, in thi
   v[j] += B[j]                          the session's bias row
   vl    = v - (v >> K1[j]);  s[j] = vl >= THETA;  v[j] = 0 if s[j] else vl           (leak, fire, reset)
   o[r][i] = o[r][i] - (o[r][i] >> K2[r])          for every read-out integrator r     (output leak)
-  for every firing neuron k, ascending:  o[r][i] += W2[r][k][i]  and  v[j] += Wr[k][j]
-  y[i]  = sum over r of (o[r][i] >> S2[r])                                            (the integrators combined)
+  for every firing neuron k, ascending:  o[r][i] += W2[r][k][i] << FB  and  v[j] += Wr[k][j]
+  y[i]  = sum over r of (o[r][i] >> (S2[r] + FB))                                     (the integrators combined)
   out[i] = y[i] - (lp[i] >> HP);  lp[i] += out[i]                                     (HP > 0: high-pass; else out = y)
 The recurrent rows of the spikes of bin t are added right after the scan of bin t and take part in the leak and
 threshold of bin t+1. The read-out has R leaky integrators per axis with different leak shifts K2[r] (time constants
-2^K2 bins), each with its own weights; integrator r has 12 + K2[r] bits.
+2^K2 bins), each with its own weights; integrator r has 12 + K2[r] + FB bits. FB fraction bits below the weights'
+unit keep the leak's truncation error small (FB = 0 is the baseline circuit).
 Weights: W1 int8 [96][H], Wr int8 [H][H] (shared, hardwired), B int8 [H], W2 int8 [R][H][2] (per session, loaded).
 """
 from __future__ import annotations
@@ -26,16 +27,17 @@ def sat(x, m):
 
 
 class M2:
-    def __init__(self, W1, Wr, B, W2, k1=4, k2=(4,), s2=(0,), theta=256, v_bits=14, hp=0):
+    def __init__(self, W1, Wr, B, W2, k1=4, k2=(4,), s2=(0,), theta=256, v_bits=14, hp=0, frac=0):
         self.W1 = np.asarray(W1, dtype=np.int64)
         self.Wr = np.asarray(Wr, dtype=np.int64)
         self.B = np.asarray(B, dtype=np.int64)
-        self.W2 = np.asarray(W2, dtype=np.int64)                     # (R, H, 2)
+        self.frac = int(frac)
+        self.W2 = np.asarray(W2, dtype=np.int64) << self.frac        # (R, H, 2), in integrator units
         self.H = self.W1.shape[1]
         self.R = self.W2.shape[0]
         self.k2 = np.asarray(k2, dtype=np.int64).reshape(self.R, 1)
         self.s2 = np.asarray(s2, dtype=np.int64).reshape(self.R, 1)
-        self.o_max = (2 ** (11 + self.k2) - 1)                        # integrator r: 12 + K2[r] bits
+        self.o_max = (2 ** (11 + self.k2 + self.frac) - 1)            # integrator r: 12 + K2[r] + FB bits
         self.theta, self.hp = int(theta), int(hp)
         self.k1 = np.broadcast_to(np.asarray(k1, dtype=np.int64), (self.H,)).copy()
         self.v_max = 2 ** (v_bits - 1) - 1
@@ -65,7 +67,7 @@ class M2:
         for k in np.flatnonzero(s):
             o = np.clip(o + self.W2[:, k, :], -self.o_max - 1, self.o_max)
         self.o = o
-        y = (o >> self.s2).sum(0)
+        y = (o >> (self.s2 + self.frac)).sum(0)
         if self.hp > 0:
             out = y - (self.lp >> self.hp)
             self.lp = self.lp + out
@@ -89,13 +91,13 @@ class M2:
         return (Y, n, raster) if return_spikes else (Y, n)
 
 
-def readout_only(raster, W2, k2, s2, hp=0):
+def readout_only(raster, W2, k2, s2, hp=0, frac=0):
     """The read-out part of M2 on a given spike raster (T, H): outputs (T, 2)."""
-    W2 = np.asarray(W2, dtype=np.int64)
+    W2 = np.asarray(W2, dtype=np.int64) << frac
     R = W2.shape[0]
     k2 = np.asarray(k2, dtype=np.int64).reshape(R, 1)
     s2 = np.asarray(s2, dtype=np.int64).reshape(R, 1)
-    o_max = 2 ** (11 + k2) - 1
+    o_max = 2 ** (11 + k2 + frac) - 1
     o = np.zeros((R, 2), dtype=np.int64)
     lp = np.zeros(2, dtype=np.int64)
     Y = np.zeros((len(raster), 2), dtype=np.int64)
@@ -103,7 +105,7 @@ def readout_only(raster, W2, k2, s2, hp=0):
         o = o - (o >> k2)
         for k in np.flatnonzero(raster[t]):
             o = np.clip(o + W2[:, k, :], -o_max - 1, o_max)
-        y = (o >> s2).sum(0)
+        y = (o >> (s2 + frac)).sum(0)
         if hp > 0:
             y = y - (lp >> hp)
             lp = lp + y
@@ -142,12 +144,13 @@ def feature_blocks(raster, k2, block=16384):
         yield lo, np.concatenate([spike_features(part, k, st) for k, st in zip(k2, states)], 1)
 
 
-def fit_readout(raster, labels, k2, lam, null_raster=None, null_weight=0.0):
+def fit_readout(raster, labels, k2, lam, null_raster=None, null_weight=0.0, return_hessian=False):
     """Ridge regression of the labels (T, 2) on the leaky-integrated spike trains (T, H) of all read-out integrators.
     Features are scaled to unit variance; the penalty is lam x T. With null_raster (the hidden spikes of a run without
     input events), its bins are added with the mean label as target and weight null_weight each: the read-out is then
     also fitted to stay at rest when the input is silent. Returns the weights per raw feature, w (R, H, 2), in label
-    units per unit of integrator state."""
+    units per unit of integrator state. With return_hessian, also the regularised Gram matrix (P, P) of the fit, the
+    curvature of its loss in the weights (P = R H features, integrator-major), for quantise_readout."""
     n = len(raster)
     H = raster.shape[1]
     P = H * len(k2)
@@ -169,8 +172,10 @@ def fit_readout(raster, labels, k2, lam, null_raster=None, null_weight=0.0):
     G = s2 - wsum * np.outer(mu, mu)
     b = sy - wsum * np.outer(mu, yw)
     var = np.clip(np.diag(G) / wsum, 1e-18, None)
-    W = np.linalg.solve(G + lam * n * np.diag(var), b)              # ridge on features scaled to unit variance
-    return np.stack([W[r * H:(r + 1) * H] for r in range(len(k2))])
+    Hm = G + lam * n * np.diag(var)
+    W = np.linalg.solve(Hm, b)                                       # ridge on features scaled to unit variance
+    w = np.stack([W[r * H:(r + 1) * H] for r in range(len(k2))])
+    return (w, Hm) if return_hessian else w
 
 
 def output_shifts(ws, k2):
@@ -181,8 +186,32 @@ def output_shifts(ws, k2):
     return [int(np.clip(np.round(-np.log2(max(x, 1e-12))), 0, 16)) for x in ratio]
 
 
-def quantise_readout(w, s2):
-    """int8 weights W2 (R, H, 2) with W2[r] ~ w[r] 2^S2[r] / g, one gain g per axis (the affine read-out absorbs it)."""
-    scaled = np.stack([w[r] * 2.0 ** s2[r] for r in range(len(s2))])
+def gptq_round(w, Hm, lim=127):
+    """Round w (P,) to integers in [-lim, lim], approximately minimising (w - q)' Hm (w - q): the weights are rounded
+    one at a time, and each rounding error is spread over the weights not yet rounded through the inverse of Hm
+    (optimal brain quantisation, as in GPTQ; order: as given)."""
+    w = np.asarray(w, dtype=np.float64).copy()
+    P = len(w)
+    Hinv = np.linalg.inv(Hm + 1e-12 * np.trace(Hm) / P * np.eye(P))
+    U = np.linalg.cholesky(Hinv).T                                   # upper triangular: Hinv = U' U
+    q = np.zeros(P)
+    for j in range(P):
+        q[j] = np.clip(np.round(w[j]), -lim, lim)
+        e = (w[j] - q[j]) / U[j, j]
+        w[j + 1:] -= e * U[j, j + 1:]
+    return q.astype(np.int64)
+
+
+def quantise_readout(w, s2, Hm=None):
+    """int8 weights W2 (R, H, 2) with W2[r] ~ w[r] 2^S2[r] / g, one gain g per axis (the affine read-out absorbs it).
+    Without Hm: plain rounding. With Hm (the fit's Gram matrix, fit_readout return_hessian): error-compensating
+    rounding (gptq_round), each axis with Hm expressed in integer weight units."""
+    R, H, _ = w.shape
+    scaled = np.stack([w[r] * 2.0 ** s2[r] for r in range(R)])
     g = np.abs(scaled).max(axis=(0, 1)) / 127.0
-    return np.rint(scaled / g).astype(np.int64)
+    if Hm is None:
+        return np.rint(scaled / g).astype(np.int64)
+    unit = np.concatenate([np.full(H, 2.0 ** -s2[r]) for r in range(R)])   # integer step -> feature weight / g
+    flat = scaled.reshape(R * H, 2)
+    out = np.stack([gptq_round(flat[:, i] / g[i], Hm * np.outer(g[i] * unit, g[i] * unit)) for i in range(2)], 1)
+    return out.reshape(R, H, 2)

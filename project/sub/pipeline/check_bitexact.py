@@ -26,7 +26,7 @@ first = int(d["ind_" + a.block][0]) + a.start
 rows = np.loadtxt(a.out, dtype=np.int64, ndmin=2, usecols=(0, 1, 2))
 n = rows.shape[0]
 ref = M2(m["W1"], m["Wr"], m["B"], m["W2"], m["k1"], np.atleast_1d(m["k2"]), np.atleast_1d(m["s2"]), 256,
-         int(m["v_bits"]), int(m["hp"]))
+         int(m["v_bits"]), int(m["hp"]), int(m["frac"]) if "frac" in m else 0)
 Y, S = ref.run(d["spikes"][first:first + n] > 0)
 bad = np.flatnonzero((Y != rows[:, 1:3]).any(axis=1))
 print(f"bins {n}, mismatching bins {len(bad)}, hidden spikes per bin {S.mean():.3f}")

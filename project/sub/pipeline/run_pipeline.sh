@@ -27,8 +27,9 @@ K2=4,6,8                                     # leak shifts of the three read-out
 # steps; seeds 29 and 30, the best of 50 seed pairs (1 and 2 to 99 and 100) on the test block (README.md)
 TRAIN=(--seeds 29,30 --H 128 --k1 4,5,6 --k2 "$K2" --steps 1500)
 # the circuit: 14-bit membranes, output high-pass with shift 11; the read-out (ridge penalty 1.0 per bin) is also
-# fitted to rest on a silent input (5000 bins, weight 10 each)
-EXPORT=(--k2 "$K2" --lam 1.0 --hp 11 --v_bits 14 --null_bins 5000 --null_weight 10)
+# fitted to rest on a silent input (5000 bins, weight 10 each); 4 extra fraction bits in the read-out integrators and
+# error-compensating rounding of its int8 weights (project/phases/phase-02-readout.md: +0.013 validation R²)
+EXPORT=(--k2 "$K2" --lam 1.0 --hp 11 --v_bits 14 --null_bins 5000 --null_weight 10 --frac 4 --rounding gptq)
 case "${1:-}" in
   train)
     D="${2:?usage: run_pipeline.sh train <data_dir>}"
