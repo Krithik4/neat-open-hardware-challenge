@@ -96,5 +96,5 @@ over; Track B reruns B4 on the one-member net.
 | Then | A1 routed (night); A2; A3 (nights) | B4 sparsity | C4 time-box |
 | Last | integration G2–G4 | B5 confirm, B6 final pick | — |
 
-Memory rule (measured): while a P&R or measurement runs, at most 5 training jobs (10 jobs + the gate-level
-simulation filled 12 GB and swapped).
+Memory rule (measured): WSL now has 24 GB (was 12). 4 synthesis proxies + 12 training jobs fit with 4 GB left;
+an Icarus compile of a flat netlist peaks at ~5 GB. A P&R (8.8 GB) or measurement (7.4 GB) leaves room for ~10 jobs.
