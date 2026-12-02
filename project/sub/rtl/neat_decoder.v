@@ -1,6 +1,9 @@
 `timescale 1ns/1ps
-`include "neat_config.vh"       // generated: NEAT_H, NEAT_V_BITS, NEAT_R, NEAT_HP, NEAT_GROUP;
+`include "neat_config.vh"       // generated: NEAT_H, NEAT_V_BITS, NEAT_R, NEAT_HP, NEAT_FB, NEAT_GROUP;
                                 //            NEAT_K1(j), NEAT_K2(r), NEAT_S2(r)
+`ifndef NEAT_FB
+`define NEAT_FB 0
+`endif
 `include "neat_weights.vh"      // generated: module neat_rom, the shared weights, one ROM column per neuron
 // NEAT Open Hardware Challenge: event-driven recurrent integer SNN, 96 inputs -> H LIF neurons -> R leaky integrators
 // per axis. Bit-exact with pipeline/snn_m2.py. Per bin, all adds saturating, in this order:
@@ -8,8 +11,8 @@
 //   v[j] += B[j]                     the bias row of the session (after the tick)
 //   vl = v - (v >>> K1[j]);  s[j] = (vl >= THETA);  v[j] = s[j] ? 0 : vl
 //   o[r][i] = o[r][i] - (o[r][i] >>> K2[r])                          for every read-out integrator r
-//   for every firing neuron k, ascending:  o[r][i] += W2[r][k][i]  and  v[j] += Wr[k][j]
-//   y[i] = sum over r of (o[r][i] >>> S2[r])
+//   for every firing neuron k, ascending:  o[r][i] += W2[r][k][i] << FB  and  v[j] += Wr[k][j]
+//   y[i] = sum over r of (o[r][i] >>> (S2[r] + FB))       (FB fraction bits keep the leak's truncation error small)
 //   out[i] = y[i] - (lp[i] >>> HP);  lp[i] += out[i]                 (output high-pass, when HP > 0; else out = y)
 //   out_x = out[0], out_y = out[1], sign-extended
 //
@@ -229,8 +232,9 @@ module neat_decoder #(
                                                 (spk[16*gs +: 16] & ~grant[16*gs +: 16]);
   end endgenerate
 
-  // read-out: R leaky integrators per axis, integrator r with leak shift K2(r) and 12 + K2(r) bits; the W2 bytes of
-  // the granted neuron come from the configuration flops through a one-hot AND-OR; y = sum of o[r] >>> S2(r)
+  // read-out: R leaky integrators per axis, integrator r with leak shift K2(r) and 12 + K2(r) + FB bits, the low FB
+  // bits a fraction below the weights' unit; the W2 bytes of the granted neuron come from the configuration flops
+  // through a one-hot AND-OR and enter as W2 << FB (FB constant zeros); y = sum of o[r] >>> (S2(r) + FB)
   localparam integer YB = 24;                                       // width of the combined output y (K2 <= 10)
   wire o_clk;
   `NEAT_ICG(u_icg_o, core_clk, reset | leak | ((state == S_SPK) & any_spk), o_clk)
@@ -238,7 +242,8 @@ module neat_decoder #(
   genvar gr;
   generate for (gr = 0; gr < R; gr = gr + 1) begin : g_ro
     localparam integer KR = `NEAT_K2(gr);
-    localparam integer OB = 12 + KR;
+    localparam integer FB = `NEAT_FB;
+    localparam integer OB = 12 + KR + FB;
     wire [8*H-1:0] cx = cfg[8*H*(1 + 2*gr) +: 8*H];
     wire [8*H-1:0] cy = cfg[8*H*(2 + 2*gr) +: 8*H];
     reg  [7:0] wx, wy;
@@ -251,8 +256,16 @@ module neat_decoder #(
       end
     end
     reg  signed [OB-1:0] ox, oy;
-    wire signed [OB:0] sx = {ox[OB-1], ox} + {{(OB-7){wx[7]}}, wx};
-    wire signed [OB:0] sy = {oy[OB-1], oy} + {{(OB-7){wy[7]}}, wy};
+    wire [OB:0] ex, ey;                                             // the weight, sign-extended, times 2^FB
+    if (FB > 0) begin : g_fb
+      assign ex = {{(OB-7-FB){wx[7]}}, wx, {FB{1'b0}}};
+      assign ey = {{(OB-7-FB){wy[7]}}, wy, {FB{1'b0}}};
+    end else begin : g_nofb
+      assign ex = {{(OB-7){wx[7]}}, wx};
+      assign ey = {{(OB-7){wy[7]}}, wy};
+    end
+    wire signed [OB:0] sx = {ox[OB-1], ox} + ex;
+    wire signed [OB:0] sy = {oy[OB-1], oy} + ey;
     wire [OB-1:0] nx = (~sx[OB] & sx[OB-1]) ? {1'b0, {(OB-1){1'b1}}} :
                        (sx[OB] & ~sx[OB-1]) ? {1'b1, {(OB-1){1'b0}}} : sx[OB-1:0];
     wire [OB-1:0] ny = (~sy[OB] & sy[OB-1]) ? {1'b0, {(OB-1){1'b1}}} :
@@ -262,10 +275,11 @@ module neat_decoder #(
       else if (leak) begin ox <= ox - (ox >>> KR); oy <= oy - (oy >>> KR); end
       else begin ox <= nx; oy <= ny; end
     end
-    wire signed [OB-1:0] shx = ox >>> `NEAT_S2(gr);
-    wire signed [OB-1:0] shy = oy >>> `NEAT_S2(gr);
-    assign yx_r[YB*gr +: YB] = {{(YB-OB){shx[OB-1]}}, shx};
-    assign yy_r[YB*gr +: YB] = {{(YB-OB){shy[OB-1]}}, shy};
+    wire signed [OB-1:0] shx = ox >>> (`NEAT_S2(gr) + FB);
+    wire signed [OB-1:0] shy = oy >>> (`NEAT_S2(gr) + FB);
+    localparam integer SB = OB - FB;                                  // bits of a shifted integrator (12 + K2)
+    assign yx_r[YB*gr +: YB] = {{(YB-SB){shx[SB-1]}}, shx[SB-1:0]};
+    assign yy_r[YB*gr +: YB] = {{(YB-SB){shy[SB-1]}}, shy[SB-1:0]};
   end endgenerate
   reg signed [YB-1:0] yx, yy;
   integer ir;
