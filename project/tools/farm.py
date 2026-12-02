@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Seed farm: train one recipe with many seed pairs in parallel, cache their hidden spikes, score the read-out.
 
-Usage: farm.py <tag> [--pairs 5] [--first 1] [--jobs 4] [--fit train] [-- <extra snn_train.py options>]
+Usage: farm.py <tag> [--pairs 5] [--first 1] [--jobs 4] [--fit train] [--members 2] [-- <extra snn_train.py options>]
+With --members 1 each job trains one member, with the first seed of its pair (directory p<seed>).
 Pair i uses the seeds (first + 2i, first + 2i + 1), as the baseline's search did (1,2  3,4 ... 99,100). Each job runs
 project/sub/pipeline/snn_train.py on one thread with the pipeline's deterministic settings, then raster.py.
 Results go to work/farm/<tag>/p<a>_<b>/ (model.pt, result.json, raster.npz, log.txt); a finished pair is skipped.
@@ -55,12 +56,14 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--fit", choices=("train", "trainval"), default="train")
     ap.add_argument("--data", type=Path, default=DATA)
+    ap.add_argument("--members", type=int, default=2, choices=(1, 2), help="members per network")
     a = ap.parse_args(argv)
     root = WORK / "farm" / a.tag
     root.mkdir(parents=True, exist_ok=True)
-    json.dump({"fit": a.fit, "base": BASE, "extra": extra, "first": a.first, "pairs": a.pairs},
+    json.dump({"fit": a.fit, "base": BASE, "extra": extra, "first": a.first, "pairs": a.pairs, "members": a.members},
               open(root / "recipe.json", "w"), indent=1)
-    pairs = [f"{a.first + 2 * i},{a.first + 2 * i + 1}" for i in range(a.pairs)]
+    pairs = [f"{a.first + 2 * i},{a.first + 2 * i + 1}" if a.members == 2 else f"{a.first + 2 * i}"
+             for i in range(a.pairs)]
     t0 = time.time()
     with ThreadPoolExecutor(a.jobs) as ex:
         futs = [ex.submit(run_pair, root / f"p{p.replace(',', '_')}", p, a.fit, extra, a.data) for p in pairs]
