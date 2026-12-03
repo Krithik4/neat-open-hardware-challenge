@@ -72,6 +72,11 @@ def parse():
                          "of a later bin from the hidden spikes (not in the circuit)")
     ap.add_argument("--aux_k", type=int, default=3, help="smoothing of the auxiliary target: EMA with 1 - 2^-k")
     ap.add_argument("--aux_shift", type=int, default=1, help="the auxiliary head predicts bin t + shift from bin t")
+    ap.add_argument("--prune", type=float, default=0.0,
+                    help="final fraction of zero weights in w1 and wr of each member (gradual magnitude pruning)")
+    ap.add_argument("--prune_start", type=float, default=0.2, help="pruning starts at this fraction of the steps")
+    ap.add_argument("--prune_end", type=float, default=0.7, help="pruning reaches --prune at this fraction of the steps")
+    ap.add_argument("--prune_every", type=int, default=50, help="steps between two updates of the pruning masks")
     ap.add_argument("--w_init", type=float, default=40.0, help="standard deviation of the initial weights")
     ap.add_argument("--ema", type=float, default=0.99, help="decay of the moving average of the weights")
     ap.add_argument("--fit", choices=("trainval", "train"), default="trainval",
@@ -117,6 +122,27 @@ class Trainer:
         self.v = {n: torch.zeros_like(p) for n, p in self.P.items()}
         self.step_no = 0
         self.ema = {n: p.clone() for n, p in self.P.items()}
+        self.mask = {}                                                        # pruning masks of w1, wr (1 = kept)
+
+    def prune(self, frac):
+        """Zero the smallest weights of w1 and wr of each member, so that a fraction frac of each is zero. Pruned
+        weights stay zero (their Adam state and moving average too); the masks only grow."""
+        for n in ("w1", "wr"):
+            p = self.P[n]
+            flat = p.abs().reshape(self.K, -1)
+            if n in self.mask:
+                flat = flat * self.mask[n].reshape(self.K, -1)
+            k = int(round(frac * flat.shape[1]))
+            keep = torch.ones_like(flat)
+            if k > 0:
+                idx = torch.argsort(flat, dim=1, stable=True)[:, :k]
+                keep.scatter_(1, idx, 0.0)
+            self.mask[n] = keep.reshape(p.shape)
+            self.apply_mask(n)
+
+    def apply_mask(self, n):
+        for t in (self.P[n], self.ema[n], self.m[n], self.v[n]):
+            t.mul_(self.mask[n])
 
     def quant(self, P):
         """The weights as the circuit sees them: rounded to integers in [-WMAX, WMAX]."""
@@ -351,6 +377,14 @@ def main():
         loss, rate, G = T_.grads(x, y, sess)
         lr = a.lr * (a.lr_end + (1 - a.lr_end) * 0.5 * (1 + math.cos(math.pi * step / a.steps)))
         T_.adam(G, lr)
+        if a.prune > 0:
+            s0, s1 = int(a.prune_start * a.steps), int(a.prune_end * a.steps)
+            if step + 1 >= s0 and ((step + 1 - s0) % a.prune_every == 0 or step + 1 == s1) and step + 1 <= s1:
+                x_ = min(1.0, (step + 1 - s0) / max(1, s1 - s0))
+                T_.prune(a.prune * (1 - (1 - x_) ** 3))                   # cubic schedule (Zhu & Gupta 2017)
+            elif T_.mask:
+                for n in T_.mask:
+                    T_.apply_mask(n)
         if (step + 1) % LOG_EVERY == 0 or step == a.steps - 1:
             rec = {"step": step + 1, "loss": loss.tolist(), "rate": rate.tolist(), "t": time.time() - t0}
             hist.append(rec)
