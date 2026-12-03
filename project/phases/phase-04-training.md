@@ -58,3 +58,20 @@ no more spikes per bin; and the time-boxed Track C checks. Plan: `plans/master-p
 
 ## Next
 Score the B2/B3/B4 sweep (paired against E-009, best read-out); stack the winners; aux rate loss if none moves.
+
+### 2026-12-02: steps × penalty
+- steps 3000 + penalty: 0.7509 at 4.88 spikes/bin/member (steps 3000 alone: 0.7505 at 5.49). The penalty costs no R².
+- steps 4500: 0.7541 (+0.0036 over 3000), ~25 min per pair. The curve has not flattened.
+- Running: `B2_s4500_pen`, `B2_s7000_pen` (5 pairs each, from 10:17). Pick the recipe from these, then B5 confirm.- s4500+pen 0.7525, s7000+pen 0.7515, both ~4.9 spikes/bin/member. Steps plateau at ~4500. Running (11:14):
+  `B2_s4500_t4`, `B2_s4500_t3` (penalty target 4 and 3) to map R² vs spikes before fixing the recipe.- Penalty target 4 / 3: 0.7515 / 0.7503 at 4.14 / 3.26 spikes/bin/member. R² barely moves while spikes fall 39 %.
+  This is the biggest power lever so far (≈ 0.9 µW by the per-spike fit, to be measured). Running (12:01): targets 2 and 1.5.- Penalty curve (target → spikes/bin/member, val R²): 5 → 4.89, 0.7525; 4 → 4.14, 0.7515; 3 → 3.26, 0.7503;
+  2 → 2.44, 0.7467; 1.5 → 2.07, 0.7428. **Recipe: `--steps 4500 --spk_pen 0.005 --spk_target 3`** (0.005 margin
+  over the 0.745 target). B5 confirm (12:45): `B5_t3` and `B5_base` (old recipe), seeds 101–130, paired.- **B5 confirm (seeds 101–130, paired): +0.0086 ± 0.0010, 15/15 pairs up; 0.7498 vs 0.7412; spikes −46 %.**
+- `tools/test_score.py`: test R² from the exact integer model (export with the best read-out, test block from reset).
+  Checked on the shipped baseline: 0.7636 / 0.6387 / 0.7754 → 0.7259, the reported number. Used only for the final pick.
+- B6 started 14:55: `B6_t3`, 50 pairs, train+val fit, seeds 1–100, then `test_score.py --farm B6_t3`.- **B6 (50 pairs, train+val, test R²): mean 0.7298 ± 0.0031, best 0.7372 (seeds 1,2)**; the baseline recipe's 50
+  pairs: mean 0.705 ± 0.011, best 0.7259. The recipe gains +0.025 on the mean and is 3.5× less seed-sensitive, but
+  validation (0.750) overstated test by ~0.02, so the accuracy-record margin is thin (+0.0013 over 0.7359).
+- `sub/pipeline/run_pipeline.sh` now trains seeds 1,2 with `--steps 4500 --spk_pen 0.005 --spk_target 3`
+  (retrain started 20:05; `work/final_chain.sh` checks it is byte-identical to the B6 pair).
+

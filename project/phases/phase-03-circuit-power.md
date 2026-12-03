@@ -63,6 +63,9 @@ the official `flow/measure.sh`. Plan: `plans/master-plan.md`, Track A.
   proxies with a light farm.
 - **A3s alone, routed**: P&R started 10:12, then `measure.sh` I2 5 000 bins (≈ 20:00); A3s synth proxy running in
   parallel.
+- **A3s synth proxy, I2 1 000 bins: 3.331 µW vs `sub` 3.557 (−0.226 µW, −6.4 %)**; cells after synthesis 150 905
+  (−55 080). Proxy took 2 h 20 min with the farm running. The flow-buffer part (~0.64 µW of code-line buffers in the
+  routed baseline) only shows up after P&R.
 
 ## Decisions
 - 2026-12-02: A1 (operand isolation at the adder input) dropped: +8 % on the proxy. The adder switching has to be
@@ -70,3 +73,14 @@ the official `flow/measure.sh`. Plan: `plans/master-plan.md`, Track A.
 
 ## Next
 Validate the proxy on the baseline, then A1a/A1b vs `sub/` on the proxy.
+- **A3s + target-3 network** (`work/a3t3`: A3s RTL, network `B2_s4500_t3` pair 1,2, train-only fit, exported
+  with the best read-out): I2 5.87 spikes/bin over the whole session (`sub`: ~11.8). Synth proxy started 12:50 to
+  measure the spike saving against A3s (3.331 µW).
+- **A3s + target-3 network, synth proxy I2: 2.854 µW** (A3s 3.331, `sub` 3.557): −0.477 µW from the spike penalty
+  alone, −0.703 µW (−19.8 %) together. If the proxy deltas carry over to the routed chip (plus the code-line buffers
+  that A3s removes, which the proxy cannot see), the routed I2 number would be ≈ 4.2–4.6 µW against 5.345.- **A3s cluster 32 does not route**: global routing was still removing overflow after 8 h (baseline 15 min, zero
+  overflow); stopped at 19:35. Each cluster drives 448 row lines across 32 columns. Next: two final candidates on
+  the new network, P&R + I2 power in parallel: F0 (per-column ROM, safe) and F8 (shared decoders per 8 columns,
+  4× shorter row lines, ~49k fewer cells). Chain: `work/final_chain.sh` (also ROM check of F8 and `check_all` of sub).- 2026-12-02 23:00: F0 at post-P&R STA, F8 in detailed routing (global routing passed in normal time). F8 ROM
+  check: 1 020 vectors, 0 mismatches.
+
