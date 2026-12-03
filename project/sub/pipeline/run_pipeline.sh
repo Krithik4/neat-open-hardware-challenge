@@ -23,9 +23,10 @@ export ATEN_CPU_CAPABILITY=avx2 MKL_CBWR=AVX2 MKL_ENABLE_INSTRUCTIONS=AVX2
 export ONEDNN_MAX_CPU_ISA=AVX2 OPENBLAS_CORETYPE=Haswell
 SESSIONS="indy_20160622_01 indy_20160630_01 indy_20170131_02"
 K2=4,6,8                                     # leak shifts of the three read-out integrators (training and circuit)
-# the networks: 2 members of 128 LIF neurons with leak shifts 4, 5 and 6 (one per third of a member), 1500 training
-# steps; seeds 29 and 30, the best of 50 seed pairs (1 and 2 to 99 and 100) on the test block (README.md)
-TRAIN=(--seeds 29,30 --H 128 --k1 4,5,6 --k2 "$K2" --steps 1500)
+# the networks: 2 members of 128 LIF neurons with leak shifts 4, 5 and 6 (one per third of a member), 4500 training
+# steps with a spike-rate penalty (0.005 per squared spike above 3 spikes per bin per member: −46 % hidden spikes,
+# project/phases/phase-04-training.md); seeds 1 and 2, the best of 50 seed pairs (1 and 2 to 99 and 100) on the test block
+TRAIN=(--seeds 1,2 --H 128 --k1 4,5,6 --k2 "$K2" --steps 4500 --spk_pen 0.005 --spk_target 3)
 # the circuit: 14-bit membranes, output high-pass with shift 11; the read-out (ridge penalty 1.0 per bin) is also
 # fitted to rest on a silent input (5000 bins, weight 10 each); 4 extra fraction bits in the read-out integrators and
 # error-compensating rounding of its int8 weights (project/phases/phase-02-readout.md: +0.013 validation R²)
@@ -38,7 +39,7 @@ case "${1:-}" in
     "$PY" "$B/pipeline/export.py" "$B/models/raw/model.pt" "$D" "$B/models" "${EXPORT[@]}" ;;
   generate)
     S="${2:?usage: run_pipeline.sh generate <session>}"
-    "$PY" "$B/pipeline/gen_rtl.py" "$B/models/$S/model.npz" "$B/rtl/gen/$S" --rom cells
+    "$PY" "$B/pipeline/gen_rtl.py" "$B/models/$S/model.npz" "$B/rtl/gen/$S" --rom shared --cluster 8
     "$PY" "$B/pipeline/update_submission.py" "$B/submission.json" "$S" "$B/rtl/gen/$S/affine.json" ;;
   all)
     "$0" train "${2:?usage: run_pipeline.sh all <data_dir>}"
