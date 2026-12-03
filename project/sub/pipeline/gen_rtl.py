@@ -225,7 +225,8 @@ def rom_shared(W1, Wr, H, G, NG, n_rows, na, C):
                 lines.append("`ifdef NEAT_SYNTH")
                 lines += tree
                 lines.append("`else")
-                lines.append(f"  assign w[{b}] = " + " | ".join(f"l[{r}]" for r in rows) + ";")
+                mask = sum(1 << r for r in rows)               # vector form: fast in event-driven simulators
+                lines.append(f"  assign w[{b}] = |(l & {n_rows}'h{mask:0{(n_rows + 3) // 4}x});")
                 lines.append("`endif")
         lines.append("endmodule")
     for c0 in range(0, H, C):                             # a cluster: the row decoder and its C columns
@@ -236,11 +237,13 @@ def rom_shared(W1, Wr, H, G, NG, n_rows, na, C):
                   f"output wire [{8 * C - 1}:0] w);",
                   f"  wire [{n_rows - 1}:0] l;"]
         unused = [r for r in range(n_rows) if r not in set(used)]
-        lines += [f"  assign l[{r}] = 1'b0;" for r in unused]
         lines.append("`ifdef NEAT_SYNTH                    // ca, cb one-cold (inverted codes)")
+        lines += [f"  assign l[{r}] = 1'b0;" for r in unused]
         lines += [f"  sky130_fd_sc_hd__nor2_1 cl{r} (.A(ca[{r // 16}]), .B(cb[{r % 16}]), .Y(l[{r}]));" for r in used]
-        lines.append("`else                                // ca, cb one-hot")
-        lines += [f"  assign l[{r}] = ca[{r // 16}] & cb[{r % 16}];" for r in used]
+        lines.append("`else                                // ca, cb one-hot; one vector expression")
+        umask = sum(1 << r for r in used)
+        lines.append("  assign l = {" + ", ".join(f"{{16{{ca[{a}]}}}} & cb" for a in range(na - 1, -1, -1))
+                     + f"}} & {n_rows}'h{umask:0{(n_rows + 3) // 4}x};")
         lines.append("`endif")
         lines += [f"  neat_rom_col_{j} u_col_{j} (l, w[{8 * (j - c0) + 7}:{8 * (j - c0)}]);" for j in range(c0, c0 + C)]
         lines.append("endmodule")
