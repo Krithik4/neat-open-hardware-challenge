@@ -69,4 +69,14 @@ To do before sending: team, design name and notes in `submission.json`; own READ
 - `evaluate/submit.sh --check-only`: the files pass; team "KS^2". The pushed rtl/, pipeline/, models/ and read-out
   constants are byte-identical to the evaluated `project/sub` (only README, team, design name and notes differ).
 - Next: the team e-mails info@neat-symposium.org with the address, the hash and the members' names.
+- E-mail sent 2026-12-04. Upstream checked the same day (`git fetch upstream`): flow/, scoring, data and interface
+  unchanged; `tb/tb_neat.v` only flushes its progress lines; `evaluate/` changes are queue bookkeeping. Rules 1.1:
+  network and training settings may also be chosen on the test score.
+- **Standing:** J.d'Arc set a record before us, **0.7447 at 6.37 µW** (received 2026-12-03). The next record needs
+  R² ≥ 0.755, or R² ≥ 0.7447 at ≤ 5.73 µW. Ours (0.7372 at 4.740 µW) is eligible but no record; every team in either
+  table is invited as co-author of the summary paper. Three submissions are queued ahead of ours (smallwave ×2,
+  MASIHA). A newer submission replaces ours only while ours waits.
+- Decision (user): wait for the organisers' evaluation; no replacement for now. If revisited, the target is
+  +0.0075 R² within ~1 µW of headroom (ideas: per-session input layer, weaker spike penalty, larger or third member
+  with pruning).
 
