@@ -63,3 +63,10 @@ corner (the baseline has the same); a `__pycache__` file that only exists in the
 
 To do before sending: team, design name and notes in `submission.json`; own README; separate public repo
 (the template forbids a fork); `evaluate/submit.sh --check-only` on the pushed commit.
+
+## Submission (2026-12-04)
+- Repository: https://github.com/Krithik4/neat-ks2-decoder, commit `9b16fb1eb4f802260700c0cca34384cbcdf0acfa`.
+- `evaluate/submit.sh --check-only`: the files pass; team "KS^2". The pushed rtl/, pipeline/, models/ and read-out
+  constants are byte-identical to the evaluated `project/sub` (only README, team, design name and notes differ).
+- Next: the team e-mails info@neat-symposium.org with the address, the hash and the members' names.
+
