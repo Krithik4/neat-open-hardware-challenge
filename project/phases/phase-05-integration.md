@@ -48,9 +48,18 @@ but the router adds 23k buffers on the shared row lines, so leakage rises 0.04. 
 Pick F0 or F8 from the I2 routed power, then power on I1 and I3, `evaluate/subm.py --check`, regeneration check,
 submission repo.
 
-## Running (2026-12-03 12:10)
-- `check_all.sh project/sub` (F8 in `sub`), since 11:57.
-- `work/eval_chain.sh`: `evaluate/regenerate.sh` on the sandbox data now, then `evaluate/evaluate.sh project/sub`
-  once `check_all` passed and the pruning sweep finished. **`project/sub` must not change until it ends.**
-- Pruning sweep `B7_p0.3/0.5/0.7` (phase 4), validation only; a pruned design is a later round.
+## Official evaluation (2026-12-04, `work/eval_final2/eval/report.md`, copy: `phase-05-evaluation-report.md`)
+**Eligible: yes. Score 0.7372 at 4.740 µW** (record 0.7259 at 5.985 µW): both records.
 
+| | I1 | I2 | I3 | mean |
+|---|---|---|---|---|
+| test R² | 0.7752 | 0.6674 | 0.7690 | **0.7372** |
+| power µW | 5.672 | 4.314 | 4.234 | **4.740** |
+| baseline power µW | 7.146 | 5.345 | 5.465 | 5.985 |
+
+Regeneration identical on all 3; synthesis view = RTL on the whole test blocks; empty-stream R² −0.001 to −0.003;
+layout 232 978 cells, timing met at all 9 corners. Committee notes: one slew violation on the `clk` port at the slow
+corner (the baseline has the same); a `__pycache__` file that only exists in the working copy.
+
+To do before sending: team, design name and notes in `submission.json`; own README; separate public repo
+(the template forbids a fork); `evaluate/submit.sh --check-only` on the pushed commit.
